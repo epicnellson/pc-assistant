@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pc-voice-assistant"
+version = "1.1.0"
+description = "A local, privacy-focused voice assistant for Windows"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+authors = [
+    {name = "Emmanuel Nelson", email = "nelsonemmanuel006@gmail.com"}
+]
+keywords = ["voice-assistant", "speech-recognition", "vosk", "windows", "automation", "cli"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+]
+dependencies = [
+    "sounddevice>=0.4.6",
+    "numpy>=1.24.0",
+    "scipy>=1.10.0",
+    "vosk>=0.3.45",
+    "openwakeword>=0.6.0",
+    "pyttsx3>=2.99",
+    "PyQt6>=6.6.0",
+    "pystray>=0.19.0",
+    "Pillow>=10.0.0",
+    "pyperclip>=1.8.0",
+    "mss>=10.0.0",
+]
+
+[project.optional-dependencies]
+notifications = ["plyer"]
+online-tts = ["edge-tts"]
+ollama = ["ollama"]
+all = ["plyer", "edge-tts", "ollama"]
+dev = ["pytest>=7.0.0"]
+
+[project.urls]
+"Homepage" = "https://github.com/epicnellson/pc-assistant"
+"Bug Tracker" = "https://github.com/epicnellson/pc-assistant/issues"
+
+[project.scripts]
+pc-assistant = "main:main"
+
+[tool.setuptools.packages.find]
+include = ["*"]
+exclude = ["tests*", "scripts*", "models*", "logs*", "venv*", ".venv*"]

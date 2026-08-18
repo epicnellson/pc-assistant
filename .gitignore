@@ -33,3 +33,9 @@ Thumbs.db
 
 # Test audio fixtures
 *.wav
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+pc_voice_assistant.egg-info/
