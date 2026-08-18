@@ -1,0 +1,35 @@
+# Models (use download scripts)
+models/
+vosk-model-*/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# IDE
+.idea/
+.vscode/
+
+# Logs
+logs/
+*.log
+
+# User data
+reminders.json
+
+# Environment
+venv/
+.venv/
+.env
+
+# Junk artifacts
+=*
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Test audio fixtures
+*.wav

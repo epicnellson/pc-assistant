@@ -1,0 +1,168 @@
+{
+    "wake_word": {
+        "enabled": true,
+        "engine": "openwakeword",
+        "input_device": 2,
+        "confidence_threshold": 0.3,
+        "inference_interval": 10,
+        "trigger_cooldown_seconds": 2,
+        "custom_model_paths": [],
+        "custom_keywords": ["hey assistant", "computer"],
+        "pronunciation_hints": {
+            "alexa": ["alex a", "alex uh", "uh lex a"],
+            "hey computer": ["hey compute er", "hay compute er"]
+        },
+        "sample_rate": 16000,
+        "energy_fallback": {
+            "enabled": true,
+            "threshold": 0.01,
+            "required_chunks": 2
+        }
+    },
+    "asr": {
+        "engine": "vosk",
+        "model_path": "./models/vosk-model-small-en-us-0.15",
+        "sample_rate": 16000,
+        "record_seconds": 5,
+        "input_device": 2,
+        "vad": {
+            "enabled": true,
+            "silence_threshold": 0.005,
+            "silence_duration": 1.2,
+            "max_record_duration": 10.0
+        },
+        "vad_enabled": true,
+        "vad_silence_duration_ms": 800,
+        "vad_min_record_seconds": 1.0,
+        "vad_max_record_seconds": 10.0,
+        "vad_energy_threshold": 0.01,
+        "audio_enhancement": {
+            "enabled": true,
+            "noise_reduction": true,
+            "normalization": true,
+            "volume_boost": 1.5,
+            "remove_silence": true
+        },
+        "whisper_model": "base"
+    },
+    "nlu": {
+        "use_ollama": false,
+        "use_keyword_commands": true,
+        "ollama_model": "llama3.2",
+        "ollama_base_url": "http://localhost:11434",
+        "max_history": 10,
+        "fallback_to_llm": true,
+        "log_intents": true,
+        "intent_patterns": {
+            "greeting": ["hello", "hi", "hey", "howdy", "good morning", "good evening", "greetings"],
+            "thanks": ["thank", "thanks"],
+            "goodbye": ["bye", "goodbye", "see you", "later"],
+            "volume_up": ["volume up", "louder", "turn up", "increase volume"],
+            "volume_down": ["volume down", "quieter", "turn down", "decrease volume"],
+            "mute": ["mute", "silent", "silence"],
+            "unmute": ["unmute"],
+            "screenshot": ["take a screenshot", "screenshot", "capture screen", "take a picture of the screen", "capture the screen"],
+            "time_query": ["time", "what time"],
+            "date_query": ["date", "day", "today", "what day"],
+            "uptime_query": ["uptime", "how long", "running"],
+            "trash": ["trash", "recycle bin"],
+            "shutdown": ["shutdown", "shut down"],
+            "restart": ["restart", "reboot"],
+            "sleep": ["sleep", "hibernate"],
+            "processes": ["processes", "running programs", "tasks"],
+            "open_app": ["open", "launch", "start"],
+            "search": ["search", "find", "look up"],
+            "reminder": ["remind", "reminder", "remind me", "set a reminder"],
+            "clipboard_read": ["read clipboard", "copy clipboard", "what's in clipboard", "clipboard content"],
+            "clipboard_write": ["copy to clipboard", "put in clipboard", "save to clipboard"],
+            "lock_screen": ["lock screen", "lock pc", "lock computer", "lock"],
+            "file_search": ["find file", "search file", "where is", "locate file", "search for file"],
+            "weather": ["weather", "temperature", "forecast", "how's the weather"]
+        }
+    },
+    "tts": {
+        "engine": "pyttsx3",
+        "edge_voice": "en-US-JennyNeural",
+        "rate": 1.0,
+        "volume": 1.0,
+        "confirm_reminders": true,
+        "confirm_actions": true
+    },
+    "assistant": {
+        "continuous_listening": false,
+        "audio_feedback": true,
+        "confirm_destructive": true
+    },
+    "actions": {
+        "screenshot_folder": "screenshots",
+        "file_search_roots": ["C:\\Users"],
+        "file_search_max_results": 5,
+        "file_search_timeout_seconds": 30,
+        "weather_api_key": "",
+        "weather_default_city": "New York",
+        "weather_units": "metric",
+        "allow_sleep": true,
+        "web_search_url": "https://google.com/search?q=",
+        "apps": {
+            "notepad": "notepad",
+            "calculator": "calc",
+            "browser": "chrome",
+            "chrome": "chrome",
+            "edge": "msedge",
+            "explorer": "explorer",
+            "cmd": "cmd",
+            "terminal": "cmd",
+            "powershell": "powershell",
+            "word": "winword",
+            "excel": "excel",
+            "spotify": "spotify",
+            "discord": "discord",
+            "steam": "steam",
+            "vscode": "code",
+            "control panel": "control",
+            "settings": "ms-settings:",
+            "task manager": "taskmgr",
+            "file explorer": "explorer"
+        },
+        "websites": {
+            "youtube": "https://youtube.com",
+            "google": "https://google.com",
+            "facebook": "https://facebook.com",
+            "twitter": "https://twitter.com",
+            "github": "https://github.com",
+            "reddit": "https://reddit.com",
+            "wikipedia": "https://wikipedia.org",
+            "netflix": "https://netflix.com"
+        }
+    },
+    "reminders": {
+        "enabled": true,
+        "storage_path": "reminders.json",
+        "check_interval_seconds": 30,
+        "notification_timeout": 10,
+        "tts_notification": true
+    },
+    "ui": {
+        "enabled": false,
+        "show_window_on_start": false,
+        "minimize_to_tray": false,
+        "start_minimized": false,
+        "confirm_exit": true,
+        "enable_tray": false
+    },
+    "tray": {
+        "enabled": false,
+        "show_icon": false,
+        "start_listening_on_start": false,
+        "tooltip": "PC Voice Assistant",
+        "icon_path": null
+    },
+    "logging": {
+        "level": "INFO",
+        "file": "logs/assistant.log",
+        "console": true,
+        "max_bytes": 5242880,
+        "backup_count": 5,
+        "show_logs_on_tray": true
+    }
+}

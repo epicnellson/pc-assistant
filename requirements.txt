@@ -1,0 +1,47 @@
+# Voice Assistant Dependencies
+# Install with: pip install -r requirements.txt
+
+# Core audio
+sounddevice>=0.4.6
+numpy>=1.24.0
+scipy>=1.10.0
+
+# Speech-to-text (Vosk - offline)
+vosk>=0.3.45
+
+# Text-to-speech (Windows offline)
+pyttsx3>=2.99
+
+# GUI and system tray
+PyQt6>=6.6.0
+
+# Screenshot
+mss>=10.0.0
+
+# Image processing
+Pillow>=10.0.0
+
+# Clipboard access
+pyperclip>=1.8.0
+
+# System tray
+pystray>=0.19.0
+
+# Wake word detection (ML-based)
+openwakeword>=0.6.0
+
+# Optional: Ollama for LLM (requires local Ollama installation)
+# Install from: https://ollama.ai
+# pip install ollama
+
+# Optional: Online TTS (better quality)
+# pip install edge-tts
+
+# Optional: Desktop notifications for reminders
+# pip install plyer
+
+# Testing
+pytest>=7.0.0
+
+# Windows automation (for install.py)
+pywin32>=306
