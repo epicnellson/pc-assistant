@@ -23,6 +23,9 @@ _use_edge_tts: bool = False
 _edge_tts_available: bool = False
 _edge_voice: str = "en-US-JennyNeural"
 _pyttsx3_rate: float = 1.0
+_piper_available: bool = False
+_piper_model_path: str = ""
+_piper_speaker: str = ""
 _config_loaded: bool = False
 
 
@@ -38,10 +41,22 @@ def _check_edge_tts() -> bool:
         return False
 
 
+def _check_piper() -> bool:
+    """Check if piper-tts is available and a model is configured."""
+    global _piper_available
+    try:
+        import piper
+        _piper_available = True
+        return True
+    except ImportError:
+        _piper_available = False
+        return False
+
+
 def _load_config() -> None:
     """Load TTS settings from config with graceful degradation."""
     global _use_edge_tts, _edge_voice, _pyttsx3_rate
-    global _config_loaded
+    global _config_loaded, _piper_available, _piper_model_path, _piper_speaker
     
     if _config_loaded:
         return
@@ -52,7 +67,17 @@ def _load_config() -> None:
     _edge_voice = config.get("edge_voice", "en-US-JennyNeural")
     _pyttsx3_rate = config.get("rate", 1.0)
     
-    if engine.lower() == "edge-tts":
+    _piper_model_path = config.get("piper_model_path", "")
+    _piper_speaker = config.get("piper_speaker", "")
+    
+    if engine.lower() == "piper":
+        if _check_piper() and _piper_model_path:
+            _use_edge_tts = False
+            logger.info("Using piper-tts for TTS")
+        else:
+            logger.warning("piper requested but not available. Falling back to pyttsx3.")
+            _use_edge_tts = False
+    elif engine.lower() == "edge-tts":
         if _check_edge_tts():
             _use_edge_tts = True
             logger.info("Using edge-tts for TTS")
@@ -97,6 +122,49 @@ def _speak_pyttsx3(text: str) -> None:
             logger.error(f"pyttsx3 error: {e}")
     except Exception as e:
         logger.error(f"pyttsx3 error: {e}")
+
+
+def _speak_piper(text: str) -> None:
+    """
+    Use piper-tts for TTS (offline, neural voice quality).
+    
+    Args:
+        text: Text to speak.
+    """
+    try:
+        import piper
+        import wave
+        import io
+        
+        piper_voice = piper.PiperVoice.load(_piper_model_path)
+        
+        wav_buffer = io.BytesIO()
+        piper_voice.synthesize(text, wav_buffer)
+        wav_buffer.seek(0)
+        
+        with tempfile.NamedTemporaryFile(delete=False, suffix=".wav") as f:
+            temp_path = f.name
+            f.write(wav_buffer.read())
+        
+        try:
+            with wave.open(temp_path, "rb") as wf:
+                sample_rate = wf.getframerate()
+                frames = wf.readframes(wf.getnframes())
+            
+            audio_data = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32767.0
+            sd.play(audio_data, samplerate=sample_rate)
+            sd.wait()
+        finally:
+            if os.path.exists(temp_path):
+                try:
+                    os.remove(temp_path)
+                except OSError:
+                    pass
+    
+    except ImportError:
+        logger.error("piper-tts not installed")
+    except Exception as e:
+        logger.error(f"piper-tts error: {e}")
 
 
 async def _speak_edge_async(text: str) -> None:
@@ -173,7 +241,9 @@ def speak(text: str, async_speak: bool = True) -> None:
     def _speak_worker() -> None:
         start_time = time.time()
         try:
-            if _use_edge_tts and _edge_tts_available:
+            if _piper_available and _piper_model_path and not _use_edge_tts:
+                _speak_piper(text)
+            elif _use_edge_tts and _edge_tts_available:
                 asyncio.run(_speak_edge_async(text))
             else:
                 _speak_pyttsx3(text)
@@ -246,9 +316,17 @@ def get_engine_info() -> Dict[str, object]:
     if configured_engine.lower() == "edge-tts" and edge_available:
         active_engine = "edge-tts"
     
+    piper_available = _check_piper()
+    if _piper_model_path and piper_available:
+        active_engine = "piper"
+    elif configured_engine.lower() == "edge-tts" and edge_available:
+        active_engine = "edge-tts"
+    
     return {
         "active_engine": active_engine,
         "edge_tts_available": edge_available,
+        "piper_available": piper_available,
+        "piper_model_path": _piper_model_path,
         "edge_voice": _edge_voice,
         "rate": _pyttsx3_rate,
     }

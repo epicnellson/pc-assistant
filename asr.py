@@ -1,6 +1,5 @@
 """
-Speech-to-text module using Vosk (offline, local ASR).
-Supports configurable models and audio settings.
+Speech-to-text module supporting Vosk and Faster-Whisper backends.
 Has keyword-based fallback for when model is not available.
 Features silence detection (VAD) for natural conversations.
 Features audio enhancement for clearer speech recognition.
@@ -46,6 +45,9 @@ _config_loaded: bool = False
 _model = None
 _recognizer = None
 _model_loaded = False
+_asr_engine: str = "vosk"
+_whisper_model_name: str = "base.en"
+_whisper_model = None
 
 
 def _load_config() -> None:
@@ -55,7 +57,7 @@ def _load_config() -> None:
     global _vad_enabled, _vad_silence_duration_ms
     global _vad_min_record_seconds, _vad_max_record_seconds, _vad_energy_threshold
     global _noise_reduction, _audio_normalization, _volume_boost
-    global _config_loaded
+    global _config_loaded, _asr_engine, _whisper_model_name
     
     if _config_loaded:
         return
@@ -81,6 +83,9 @@ def _load_config() -> None:
     _noise_reduction = audio_config.get("noise_reduction", True)
     _audio_normalization = audio_config.get("normalization", True)
     _volume_boost = audio_config.get("volume_boost", 1.5)
+    
+    _asr_engine = config.get("engine", "vosk")
+    _whisper_model_name = config.get("whisper_model", "base.en")
     
     _config_loaded = True
 
@@ -133,6 +138,31 @@ def _get_recognizer() -> object:
     
     except Exception as e:
         logger.error(f"Failed to load Vosk model: {e}")
+        raise
+
+
+def _get_whisper_model():
+    """Get or create the faster-whisper model instance."""
+    global _whisper_model
+
+    if _whisper_model is not None:
+        return _whisper_model
+
+    _load_config()
+
+    try:
+        from faster_whisper import WhisperModel
+
+        logger.info(f"Loading faster-whisper model '{_whisper_model_name}'...")
+        _whisper_model = WhisperModel(_whisper_model_name, device="cpu", compute_type="int8")
+        logger.info("faster-whisper model loaded successfully")
+        return _whisper_model
+
+    except ImportError:
+        logger.error("faster-whisper not installed. Install with: pip install faster-whisper")
+        raise
+    except Exception as e:
+        logger.error(f"Failed to load faster-whisper model: {e}")
         raise
 
 
@@ -452,23 +482,8 @@ def record_audio_with_vad(max_duration: Optional[float] = None) -> np.ndarray:
         return record_audio(seconds=max_duration)
 
 
-def transcribe(audio: np.ndarray) -> str:
-    """
-    Transcribe audio using Vosk.
-    
-    Args:
-        audio: NumPy array of audio samples (should be at 16000 Hz).
-    
-    Returns:
-        Transcribed text string.
-    """
-    import time
-    start_time = time.time()
-    
-    if len(audio) == 0:
-        logger.warning("Empty audio provided for transcription")
-        return ""
-    
+def _transcribe_vosk(audio: np.ndarray, start_time: float) -> str:
+    """Transcribe audio using Vosk."""
     if not _model_loaded or _recognizer is None:
         logger.debug("Model not loaded, using keyword-based ASR")
         return _keyword_based_asr(audio)
@@ -478,8 +493,6 @@ def transcribe(audio: np.ndarray) -> str:
     except RuntimeError as e:
         logger.error(f"Could not get recognizer: {e}")
         return _keyword_based_asr(audio)
-    
-    _load_config()
     
     audio_int16 = (audio * 32767).astype(np.int16)
     
@@ -507,11 +520,73 @@ def transcribe(audio: np.ndarray) -> str:
         pass
     
     if text:
-        logger.info(f"Transcribed: '{text}'")
+        logger.info(f"Vosk transcribed: '{text}'")
     else:
         logger.debug("No speech detected in audio")
     
     return text
+
+
+def _transcribe_whisper(audio: np.ndarray, start_time: float) -> str:
+    """Transcribe audio using faster-whisper."""
+    try:
+        model = _get_whisper_model()
+    except Exception as e:
+        logger.error(f"Whisper model unavailable, falling back to keyword ASR: {e}")
+        return _keyword_based_asr(audio)
+    
+    try:
+        segments, info = model.transcribe(audio, language="en", beam_size=5)
+        text = " ".join(segment.text.strip() for segment in segments)
+        
+        duration = time.time() - start_time
+        try:
+            import performance_metrics
+            performance_metrics.track_asr_latency(duration, success=bool(text))
+        except ImportError:
+            pass
+        
+        if text:
+            logger.info(f"Whisper transcribed: '{text}'")
+        else:
+            logger.debug("No speech detected in audio")
+        
+        return text
+    
+    except Exception as e:
+        logger.error(f"Whisper transcription failed: {e}")
+        duration = time.time() - start_time
+        try:
+            import performance_metrics
+            performance_metrics.track_asr_latency(duration, success=False)
+        except ImportError:
+            pass
+        return _keyword_based_asr(audio)
+
+
+def transcribe(audio: np.ndarray) -> str:
+    """
+    Transcribe audio using the configured ASR engine (Vosk or faster-whisper).
+    
+    Args:
+        audio: NumPy array of audio samples (should be at 16000 Hz).
+    
+    Returns:
+        Transcribed text string.
+    """
+    import time
+    start_time = time.time()
+    
+    if len(audio) == 0:
+        logger.warning("Empty audio provided for transcription")
+        return ""
+    
+    _load_config()
+    
+    if _asr_engine == "whisper":
+        return _transcribe_whisper(audio, start_time)
+    else:
+        return _transcribe_vosk(audio, start_time)
 
 
 def capture_and_transcribe(seconds: Optional[float] = None, use_vad: bool = True) -> str:
@@ -569,7 +644,7 @@ def _keyword_based_asr(audio: np.ndarray) -> str:
 
 def try_load_model() -> bool:
     """
-    Attempt to load the Vosk model.
+    Attempt to load the configured ASR model.
     
     Returns:
         True if model loaded successfully, False otherwise.
@@ -580,6 +655,17 @@ def try_load_model() -> bool:
         return True
     
     _load_config()
+    
+    if _asr_engine == "whisper":
+        try:
+            _get_whisper_model()
+            _model_loaded = True
+            logger.info("faster-whisper model loaded successfully")
+            return True
+        except Exception as e:
+            logger.warning(f"Failed to load faster-whisper model: {e}")
+            logger.info("Using keyword-based ASR fallback")
+            return False
     
     if os.path.exists(_model_path) and os.path.isdir(_model_path):
         try:
@@ -595,7 +681,7 @@ def try_load_model() -> bool:
         except Exception as e:
             logger.warning(f"Failed to load Vosk model: {e}")
     
-    logger.info("Using keyword-based ASR fallback (no Vosk model)")
+    logger.info("Using keyword-based ASR fallback (no ASR model)")
     return False
 
 
@@ -614,7 +700,8 @@ def get_available_devices() -> List[dict]:
 
 def reset_recognizer() -> None:
     """Reset the recognizer to clear state."""
-    global _recognizer, _model
+    global _recognizer, _model, _whisper_model
     _recognizer = None
     _model = None
+    _whisper_model = None
     logger.debug("Recognizer reset")

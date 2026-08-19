@@ -626,5 +626,142 @@ class TestNLULockScreenHandlerEnhanced:
             ctypes.windll.user32.LockWorkStation = original_lock
 
 
+class TestOllamaStructuredOutput:
+    """Tests for structured Ollama tool calling and JSON parsing."""
+
+    def test_parse_llm_json_clean(self):
+        """Test parsing clean JSON from LLM."""
+        raw = '{"intent": "open_app", "parameters": {"app_name": "notepad"}, "response_text": "Opening Notepad."}'
+        result = nlu._parse_llm_json(raw)
+        assert result is not None
+        assert result["intent"] == "open_app"
+        assert result["parameters"]["app_name"] == "notepad"
+        assert result["response_text"] == "Opening Notepad."
+
+    def test_parse_llm_json_with_markdown_fences(self):
+        """Test parsing JSON wrapped in markdown code fences."""
+        raw = '```json\n{"intent": "screenshot", "parameters": {}, "response_text": "Taking screenshot."}\n```'
+        result = nlu._parse_llm_json(raw)
+        assert result is not None
+        assert result["intent"] == "screenshot"
+
+    def test_parse_llm_json_with_surrounding_text(self):
+        """Test extracting JSON from surrounding text."""
+        raw = 'Here is the result: {"intent": "greeting", "parameters": {}, "response_text": "Hello!"} hope that helps.'
+        result = nlu._parse_llm_json(raw)
+        assert result is not None
+        assert result["intent"] == "greeting"
+        assert result["response_text"] == "Hello!"
+
+    def test_parse_llm_json_invalid_returns_none(self):
+        """Test that invalid JSON returns None."""
+        raw = "This is not JSON at all, just plain text."
+        result = nlu._parse_llm_json(raw)
+        assert result is None
+
+    def test_parse_llm_json_empty_string(self):
+        """Test that empty string returns None."""
+        result = nlu._parse_llm_json("")
+        assert result is None
+
+    def test_parse_llm_json_non_dict_returns_none(self):
+        """Test that non-dict JSON (e.g. list) returns None."""
+        result = nlu._parse_llm_json('[1, 2, 3]')
+        assert result is None
+
+    def test_parse_llm_json_with_markdown_fences_and_text(self):
+        """Test parsing JSON in fences with surrounding text."""
+        raw = 'Sure! Here it is:\n```json\n{"intent": "time_query", "parameters": {}, "response_text": "It is noon."}\n```'
+        result = nlu._parse_llm_json(raw)
+        assert result is not None
+        assert result["intent"] == "time_query"
+
+    def test_parse_llm_json_partial_json_fallback(self):
+        """Test extracting partial JSON from text."""
+        raw = 'The JSON is {"intent": "search", "parameters": {"query": "test"}, "response_text": "Searching."} and that is it'
+        result = nlu._parse_llm_json(raw)
+        assert result is not None
+        assert result["intent"] == "search"
+
+    def test_call_ollama_disabled_returns_none(self, monkeypatch):
+        """Test that _call_ollama returns None when use_ollama is False."""
+        def mock_config():
+            class FakeConfig:
+                nlu = {"use_ollama": False}
+            return FakeConfig()
+        monkeypatch.setattr(nlu, 'get_config', mock_config)
+        result = nlu._call_ollama("hello")
+        assert result is None
+
+    def test_call_ollama_with_mocked_ollama(self, monkeypatch):
+        """Test _call_ollama with mocked ollama module."""
+        import sys
+
+        class MockOllama:
+            @staticmethod
+            def chat(model, messages):
+                return {
+                    "message": {
+                        "content": '{"intent": "greeting", "parameters": {}, "response_text": "Hi there!"}'
+                    }
+                }
+
+        def mock_config():
+            class FakeConfig:
+                nlu = {"use_ollama": True, "ollama_model": "llama3.2", "max_history": 10}
+            return FakeConfig()
+
+        monkeypatch.setattr(nlu, 'get_config', mock_config)
+        monkeypatch.setitem(sys.modules, 'ollama', MockOllama)
+
+        nlu._conversation_history = []
+        result = nlu._call_ollama("hello")
+        assert result == "Hi there!"
+
+    def test_call_ollama_returns_none_on_ollama_error(self, monkeypatch):
+        """Test _call_ollama returns None when ollama raises an error."""
+        import sys
+
+        class MockOllama:
+            @staticmethod
+            def chat(model, messages):
+                raise RuntimeError("Ollama not running")
+
+        def mock_config():
+            class FakeConfig:
+                nlu = {"use_ollama": True, "ollama_model": "llama3.2", "max_history": 10}
+            return FakeConfig()
+
+        monkeypatch.setattr(nlu, 'get_config', mock_config)
+        monkeypatch.setitem(sys.modules, 'ollama', MockOllama)
+
+        result = nlu._call_ollama("hello")
+        assert result is None
+
+    def test_call_ollama_returns_raw_on_invalid_json(self, monkeypatch):
+        """Test _call_ollama returns raw text when JSON parsing fails."""
+        import sys
+
+        class MockOllama:
+            @staticmethod
+            def chat(model, messages):
+                return {
+                    "message": {
+                        "content": "Sorry, I cannot help with that."
+                    }
+                }
+
+        def mock_config():
+            class FakeConfig:
+                nlu = {"use_ollama": True, "ollama_model": "llama3.2", "max_history": 10}
+            return FakeConfig()
+
+        monkeypatch.setattr(nlu, 'get_config', mock_config)
+        monkeypatch.setitem(sys.modules, 'ollama', MockOllama)
+
+        result = nlu._call_ollama("hello")
+        assert result == "Sorry, I cannot help with that."
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

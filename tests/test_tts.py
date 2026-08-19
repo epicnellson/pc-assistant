@@ -123,5 +123,88 @@ class TestTTSEdgeCases:
         assert call_tracker['called'] is True
 
 
+class TestPiperTTS:
+    """Tests for Piper TTS engine."""
+
+    def test_piper_globals_initialized(self):
+        """Test that piper globals are properly initialized."""
+        assert isinstance(tts._piper_available, bool)
+        assert isinstance(tts._piper_model_path, str)
+        assert isinstance(tts._piper_speaker, str)
+
+    def test_check_piper_returns_bool(self):
+        """Test that _check_piper returns a boolean."""
+        result = tts._check_piper()
+        assert isinstance(result, bool)
+
+    def test_piper_config_loading(self):
+        """Test that piper config values are loaded."""
+        tts._config_loaded = False
+        tts._load_config()
+        assert isinstance(tts._piper_model_path, str)
+        assert isinstance(tts._piper_speaker, str)
+
+    def test_piper_engine_selection_fallback(self, monkeypatch):
+        """Test that piper engine falls back to pyttsx3 when not available."""
+        monkeypatch.setattr(tts, '_piper_available', False)
+        monkeypatch.setattr(tts, '_piper_model_path', "")
+
+        def mock_check_piper():
+            return False
+
+        monkeypatch.setattr(tts, '_check_piper', mock_check_piper)
+        tts._config_loaded = False
+
+        def mock_config():
+            class FakeConfig:
+                tts = {"engine": "piper", "piper_model_path": "", "piper_speaker": "", "edge_voice": "en-US-JennyNeural", "rate": 1.0}
+            return FakeConfig()
+
+        monkeypatch.setattr(tts, 'get_config', mock_config)
+        tts._load_config()
+
+        assert tts._use_edge_tts is False
+
+    def test_piper_engine_selected_when_available(self, monkeypatch):
+        """Test that piper engine is selected when available with model path."""
+        def mock_check_piper():
+            return True
+
+        monkeypatch.setattr(tts, '_check_piper', mock_check_piper)
+        tts._config_loaded = False
+
+        def mock_config():
+            class FakeConfig:
+                tts = {"engine": "piper", "piper_model_path": "/path/to/model.onnx", "piper_speaker": "", "edge_voice": "en-US-JennyNeural", "rate": 1.0}
+            return FakeConfig()
+
+        monkeypatch.setattr(tts, 'get_config', mock_config)
+        tts._load_config()
+
+        assert tts._piper_model_path == "/path/to/model.onnx"
+
+    def test_get_engine_info_includes_piper(self):
+        """Test that get_engine_info includes piper availability."""
+        info = tts.get_engine_info()
+        assert "piper_available" in info
+        assert "piper_model_path" in info
+        assert isinstance(info["piper_available"], bool)
+
+    def test_speak_routes_to_piper(self, monkeypatch):
+        """Test that speak routes to piper when piper is available."""
+        called = [False]
+
+        def mock_piper(text):
+            called[0] = True
+
+        monkeypatch.setattr(tts, '_piper_available', True)
+        monkeypatch.setattr(tts, '_piper_model_path', "/path/to/model.onnx")
+        monkeypatch.setattr(tts, '_use_edge_tts', False)
+        monkeypatch.setattr(tts, '_speak_piper', mock_piper)
+
+        tts.speak("hello world")
+        assert called[0]
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

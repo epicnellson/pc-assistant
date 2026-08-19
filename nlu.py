@@ -1247,15 +1247,53 @@ def _keyword_fallback(text: str) -> Optional[str]:
     return None
 
 
+def _parse_llm_json(raw: str) -> Optional[Dict[str, Any]]:
+    """
+    Safely parse JSON from LLM output, handling markdown fences and partial JSON.
+    
+    Args:
+        raw: Raw string output from the LLM.
+    
+    Returns:
+        Parsed dict with keys 'intent', 'parameters', 'response_text', or None.
+    """
+    text = raw.strip()
+    
+    if text.startswith("```"):
+        lines = text.split("\n")
+        fenced = [l for l in lines if not l.strip().startswith("```")]
+        text = "\n".join(fenced).strip()
+    
+    try:
+        parsed = json.loads(text)
+        if isinstance(parsed, dict):
+            return parsed
+    except json.JSONDecodeError:
+        pass
+    
+    start = text.find("{")
+    end = text.rfind("}")
+    if start != -1 and end > start:
+        try:
+            parsed = json.loads(text[start:end + 1])
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError:
+            pass
+    
+    logger.debug(f"Failed to parse LLM JSON: {raw[:200]}")
+    return None
+
+
 def _call_ollama(prompt: str) -> Optional[str]:
     """
-    Call Ollama LLM for natural language processing.
+    Call Ollama LLM for natural language processing with structured JSON output.
     
     Args:
         prompt: User input text.
     
     Returns:
-        LLM response or None on error.
+        LLM response text or None on error.
     """
     nlu_config = get_config().nlu
     
@@ -1267,15 +1305,23 @@ def _call_ollama(prompt: str) -> Optional[str]:
     try:
         import ollama
         
-        system_prompt = """You are a helpful PC voice assistant. You can help with:
-- Opening apps and websites
-- Checking time, date, system info
-- Taking screenshots
-- Volume control
-- Reminders
-- General conversation
+        system_prompt = """You are a helpful PC voice assistant for Windows. You can control the PC via voice.
 
-Keep responses short and conversational (1-2 sentences). Be concise and practical."""
+You MUST respond with a JSON object containing these keys:
+- "intent": The detected intent (e.g. "open_app", "time_query", "screenshot", "volume_up", "volume_down", "search", "reminder", "shutdown", "restart", "sleep", "lock_screen", "greeting", "goodbye", "general", etc.)
+- "parameters": An object with any relevant parameters (e.g. {"app_name": "notepad"}, {"query": "python tutorials"}, {"minutes": 5, "text": "meeting"}, {})
+- "response_text": A short conversational response to speak to the user (1-2 sentences)
+
+Available intents: open_app, time_query, date_query, screenshot, volume_up, volume_down, mute, unmute, search, reminder, shutdown, restart, sleep, lock_screen, trash, processes, greeting, goodbye, thanks, weather, file_search, clipboard_read, clipboard_write, general
+
+Examples:
+User: "open notepad" -> {"intent": "open_app", "parameters": {"app_name": "notepad"}, "response_text": "Opening Notepad."}
+User: "what time is it" -> {"intent": "time_query", "parameters": {}, "response_text": "The current time is shown on your screen."}
+User: "take a screenshot" -> {"intent": "screenshot", "parameters": {}, "response_text": "Taking a screenshot now."}
+User: "set a reminder for 5 minutes to check the oven" -> {"intent": "reminder", "parameters": {"minutes": 5, "text": "check the oven"}, "response_text": "I'll remind you in 5 minutes to check the oven."}
+User: "how are you doing today" -> {"intent": "general", "parameters": {}, "response_text": "I'm doing great, thanks for asking! How can I help you?"}
+
+Respond ONLY with valid JSON. No extra text."""
 
         messages = [{"role": "system", "content": system_prompt}]
         
@@ -1286,7 +1332,24 @@ Keep responses short and conversational (1-2 sentences). Be concise and practica
         messages.append({"role": "user", "content": prompt})
         
         response = ollama.chat(model, messages=messages)
-        return response["message"]["content"]
+        raw_content = response["message"]["content"]
+        
+        parsed = _parse_llm_json(raw_content)
+        
+        if parsed:
+            intent = parsed.get("intent", "general")
+            parameters = parsed.get("parameters", {})
+            response_text = parsed.get("response_text", "")
+            
+            if response_text:
+                logger.debug(f"Ollama intent={intent}, params={parameters}")
+                return response_text
+            else:
+                logger.debug("Ollama returned no response_text")
+                return None
+        else:
+            logger.debug("Ollama returned non-JSON, using raw response")
+            return raw_content.strip() if raw_content else None
     
     except ImportError:
         logger.debug("ollama package not installed")

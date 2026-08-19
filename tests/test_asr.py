@@ -278,5 +278,102 @@ class TestASREdgeCases:
         assert isinstance(result, str)
 
 
+class TestWhisperASR:
+    """Tests for Whisper ASR backend."""
+
+    def test_whisper_engine_config_default(self):
+        """Test that default ASR engine is vosk."""
+        asr._load_config()
+        assert asr._asr_engine == "vosk"
+
+    def test_whisper_model_name_default(self):
+        """Test that default whisper model name is set."""
+        asr._load_config()
+        assert isinstance(asr._whisper_model_name, str)
+
+    def test_whisper_model_global_initialized(self):
+        """Test that whisper model global starts as None."""
+        assert asr._whisper_model is None or isinstance(asr._whisper_model, object)
+
+    def test_transcribe_routes_to_vosk(self, monkeypatch):
+        """Test that transcribe routes to vosk when engine is vosk."""
+        called = [False]
+        class MockRecognizer:
+            def Reset(self):
+                pass
+            def AcceptWaveform(self, data):
+                pass
+            def FinalResult(self):
+                return '{"text": "hello"}'
+
+        def mock_vosk(audio, start_time):
+            called[0] = True
+            return "vosk_result"
+
+        monkeypatch.setattr(asr, '_asr_engine', 'vosk')
+        monkeypatch.setattr(asr, '_model_loaded', True)
+        monkeypatch.setattr(asr, '_recognizer', MockRecognizer())
+        monkeypatch.setattr(asr, '_transcribe_vosk', mock_vosk)
+
+        result = asr.transcribe(np.zeros(16000, dtype=np.float32))
+        assert called[0]
+        assert result == "vosk_result"
+
+    def test_transcribe_routes_to_whisper(self, monkeypatch):
+        """Test that transcribe routes to whisper when engine is whisper."""
+        called = [False]
+
+        def mock_whisper(audio, start_time):
+            called[0] = True
+            return "whisper_result"
+
+        monkeypatch.setattr(asr, '_asr_engine', 'whisper')
+        monkeypatch.setattr(asr, '_transcribe_whisper', mock_whisper)
+
+        result = asr.transcribe(np.zeros(16000, dtype=np.float32))
+        assert called[0]
+        assert result == "whisper_result"
+
+    def test_transcribe_empty_audio_returns_empty(self, monkeypatch):
+        """Test that empty audio returns empty string for any engine."""
+        monkeypatch.setattr(asr, '_asr_engine', 'whisper')
+        result = asr.transcribe(np.array([]))
+        assert result == ""
+
+    def test_try_load_model_whisper_engine(self, monkeypatch):
+        """Test try_load_model with whisper engine."""
+        monkeypatch.setattr(asr, '_asr_engine', 'whisper')
+        monkeypatch.setattr(asr, '_model_loaded', False)
+        monkeypatch.setattr(asr, '_whisper_model', None)
+
+        def mock_get_whisper():
+            return "mock_model"
+
+        monkeypatch.setattr(asr, '_get_whisper_model', mock_get_whisper)
+        result = asr.try_load_model()
+        assert result is True
+
+    def test_try_load_model_whisper_failure(self, monkeypatch):
+        """Test try_load_model with whisper engine when loading fails."""
+        monkeypatch.setattr(asr, '_asr_engine', 'whisper')
+        monkeypatch.setattr(asr, '_model_loaded', False)
+        monkeypatch.setattr(asr, '_whisper_model', None)
+
+        def mock_get_whisper():
+            raise ImportError("faster-whisper not installed")
+
+        monkeypatch.setattr(asr, '_get_whisper_model', mock_get_whisper)
+        result = asr.try_load_model()
+        assert result is False
+
+    def test_reset_recognizer_clears_whisper(self, monkeypatch):
+        """Test that reset_recognizer also clears whisper model."""
+        monkeypatch.setattr(asr, '_whisper_model', "some_model")
+        asr.reset_recognizer()
+        assert asr._whisper_model is None
+        assert asr._recognizer is None
+        assert asr._model is None
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

@@ -43,7 +43,7 @@
             "volume_boost": 1.5,
             "remove_silence": true
         },
-        "whisper_model": "base"
+        "whisper_model": "base.en"
     },
     "nlu": {
         "use_ollama": false,
@@ -86,7 +86,9 @@
         "rate": 1.0,
         "volume": 1.0,
         "confirm_reminders": true,
-        "confirm_actions": true
+        "confirm_actions": true,
+        "piper_model_path": "",
+        "piper_speaker": ""
     },
     "assistant": {
         "continuous_listening": false,
